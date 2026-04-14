@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Be The Master</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000000; user-select: none; }
+        canvas { display: block; }
+        
+        #stats-btn {
+            position: absolute; top: 20px; left: 20px;
+            background-color: #ff5555; border: 4px solid white; border-radius: 30px;
+            padding: 10px 20px; color: white; font-family: 'Comic Sans MS', sans-serif;
+            font-size: 22px; font-weight: bold; text-shadow: 2px 2px 0 #000;
+            box-shadow: 0 6px 0 #cc0000, 0 10px 10px rgba(0,0,0,0.5);
+            cursor: pointer; z-index: 200; transition: all 0.1s;
+        }
+        #stats-btn:active {
+            transform: translateY(6px); box-shadow: 0 0 0 #cc0000;
+        }
+
+        #status-btn {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            background-color: #ffaa00; border: 4px solid white; border-radius: 30px;
+            padding: 10px 30px; color: white; font-family: 'Comic Sans MS', sans-serif;
+            font-size: 26px; font-weight: bold; text-shadow: 2px 2px 0 #000;
+            box-shadow: 0 6px 0 #cc8800, 0 10px 10px rgba(0,0,0,0.5);
+            cursor: pointer; z-index: 200; transition: all 0.1s;
+        }
+        #status-btn:active {
+            transform: translate(-50%, 6px); box-shadow: 0 0 0 #cc8800;
+        }
+
+        #crosshair {
+            display: none; position: absolute; top: 50%; left: 50%; 
+            transform: translate(-50%, -50%); color: lime; font-size: 40px; 
+            pointer-events: none; z-index: 100; text-shadow: 1px 1px 0 #000;
+        }
+        #instructions {
+            position: absolute; bottom: 20px; left: 20px;
+            color: yellow; font-family: 'Comic Sans MS', sans-serif; font-size: 18px;
+            pointer-events: none; text-shadow: 2px 2px 0 #000; z-index: 100;
+        }
+    </style>
+</head>
+<body>
+    <div id="stats-btn">
+        ❤️ HP: <span id="hp">100</span>/<span id="maxhp">100</span> &nbsp;|&nbsp; ⭐ Lv: <span id="level">1</span> &nbsp;|&nbsp; 🌌 Stage: 무중력 공간
+    </div>
+    <div id="status-btn">
+        💰 $<span id="money">0</span> &nbsp;|&nbsp; 🍎 <span id="fruit">없음</span>
+    </div>
+    <div id="crosshair">+</div>
+    <div id="instructions">
+        화면 클릭 후 조작 | 🖱️ 마우스: 시점 | 🏃 W,A,S,D: 우주 유영 | ⬆️ Space: 상승 추진 | ⬇️ Shift: 하강 추진 | ✨ Z,X,C,V: 마법 | 🦊 T: 변신 | 🔭 G: 줌 | 🔫 F: 저격
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // 1. 3D 씬 및 우주 환경 설정
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x000008); 
+        scene.fog = new THREE.Fog(0x000008, 100, 800);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0x333333, 2);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        dirLight.position.set(50, 100, 50);
+        scene.add(dirLight);
+
+        // 무중력 파티클 (별빛/우주먼지) 생성기
+        const particleGeom = new THREE.BufferGeometry();
+        const particleCount = 3000;
+        const positions = [];
+        for(let i=0; i<particleCount; i++) {
+            positions.push((Math.random() - 0.5) * 8000); 
+            positions.push(Math.random() * 2000 - 500); 
+            positions.push((Math.random() - 0.5) * 8000); 
+        }
+        particleGeom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        const particleMat = new THREE.PointsMaterial({
+            color: 0xffffff,
+            size: 3,
+            transparent: true,
+            opacity: 0.8
+        });
+        const particles = new THREE.Points(particleGeom, particleMat);
+        scene.add(particles);
+
+        // 2. 거대한 섬과 바다
+        const groundGeom = new THREE.CylinderGeometry(1000, 1000, 2, 64); 
+        const groundMat = new THREE.MeshLambertMaterial({color: 0x114411});
+        const ground = new THREE.Mesh(groundGeom, groundMat);
+        ground.position.y = -1; 
+        scene.add(ground);
+
+        const oceanGeom = new THREE.PlaneGeometry(8000, 8000);
+        const oceanMat = new THREE.MeshLambertMaterial({color: 0x002244});
+        const ocean = new THREE.Mesh(oceanGeom, oceanMat);
+        ocean.rotation.x = -Math.PI / 2;
+        ocean.position.y = -1.5; 
+        scene.add(ocean);
+
+        // 숲 꾸미기 (나무와 바위 400개)
+        const decorGroup = new THREE.Group();
+        scene.add(decorGroup);
+        const trunkMat = new THREE.MeshLambertMaterial({color: 0x442211}); 
+        const leafMat = new THREE.MeshLambertMaterial({color: 0x003300}); 
+        const rockMat = new THREE.MeshLambertMaterial({color: 0x666666}); 
+
+        for(let i = 0; i < 400; i++) {
+            const r = Math.random() * 950; 
+            const theta = Math.random() * Math.PI * 2;
+            const x = r * Math.cos(theta);
+            const z = r * Math.sin(theta);
+            if(r < 40) continue; 
+
+            if(Math.random() > 0.7) {
+                const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(Math.random() * 3 + 1), rockMat);
+                rock.position.set(x, Math.random() * 1.5, z);
+                rock.rotation.set(Math.random(), Math.random(), Math.random());
+                decorGroup.add(rock);
+            } else {
+                const tree = new THREE.Group();
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 3), trunkMat);
+                trunk.position.y = 1.5;
+                tree.add(trunk);
+                const leaves = new THREE.Mesh(new THREE.ConeGeometry(2.5, 6, 5), leafMat);
+                leaves.position.y = 5;
+                tree.add(leaves);
+                tree.position.set(x, 0, z);
+                const scale = Math.random() * 1.5 + 0.5;
+                tree.scale.set(scale, scale, scale);
+                decorGroup.add(tree);
+            }
+        }
+
+        // 3. 거대한 주인공! (Scale 3.0)
+        const playerGroup = new THREE.Group();
+        playerGroup.scale.set(3, 3, 3); 
+        playerGroup.position.y = 30; // 시작부터 공중에 떠있게 변경!
+        
+        const headMat = new THREE.MeshLambertMaterial({color: 0xffe0bd});
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), headMat);
+        head.position.set(0, 2.6, 0); playerGroup.add(head);
+        const torsoMat = new THREE.MeshLambertMaterial({color: 0x0000ff});
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(1, 1.2, 0.6), torsoMat);
+        torso.position.set(0, 1.6, 0); playerGroup.add(torso);
+        const armMatL = new THREE.MeshLambertMaterial({color: 0xffe0bd});
+        const armL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 0.4), armMatL);
+        armL.position.set(-0.7, 1.7, 0); playerGroup.add(armL);
+        const armMatR = new THREE.MeshLambertMaterial({color: 0xffe0bd});
+        const armR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 0.4), armMatR);
+        armR.position.set(0.7, 1.7, 0); playerGroup.add(armR);
+        const legMat = new THREE.MeshLambertMaterial({color: 0x323232});
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1, 0.45), legMat);
+        legL.position.set(-0.25, 0.5, 0); playerGroup.add(legL);
+        const legR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1, 0.45), legMat);
+        legR.position.set(0.25, 0.5, 0); playerGroup.add(legR);
+
+        const sniperMat = new THREE.MeshLambertMaterial({color: 0x222222});
+        const sniper = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 2.0), sniperMat);
+        sniper.position.set(0, -0.5, -0.6); sniper.visible = false; armR.add(sniper);
+
+        const coatMat = new THREE.MeshLambertMaterial({color: 0xffffff}); 
+        const coat = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 0.2), coatMat);
+        coat.position.set(0, 1.6, 0.35); 
+        const collarMat = new THREE.MeshLambertMaterial({color: 0xffd700}); 
+        const collar = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.2, 0.3), collarMat);
+        collar.position.set(0, 0.6, 0); coat.add(collar); playerGroup.add(coat);
+
+        // 변신 폼 (이전과 동일)
+        const foxGroup = new THREE.Group(); foxGroup.visible = false; playerGroup.add(foxGroup);
+        const foxMatBlack = new THREE.MeshLambertMaterial({color: 0x111122}); 
+        const foxMatBlue = new THREE.MeshLambertMaterial({color: 0x0088ff}); 
+        const foxBody = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 1.6), foxMatBlack); foxBody.position.set(0, 1.0, 0); foxGroup.add(foxBody);
+        const foxHead = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), foxMatBlack); foxHead.position.set(0, 1.4, -0.9); foxGroup.add(foxHead);
+        const earGeom = new THREE.ConeGeometry(0.2, 0.4, 4);
+        const earL = new THREE.Mesh(earGeom, foxMatBlue); earL.position.set(-0.25, 0.4, 0); foxHead.add(earL);
+        const earR = new THREE.Mesh(earGeom, foxMatBlue); earR.position.set(0.25, 0.4, 0); foxHead.add(earR);
+        const fl1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), foxMatBlue); fl1.position.set(-0.3, 0.3, -0.6); foxGroup.add(fl1);
+        const fl2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), foxMatBlue); fl2.position.set(0.3, 0.3, -0.6); foxGroup.add(fl2);
+        const bl1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), foxMatBlue); bl1.position.set(-0.3, 0.3, 0.6); foxGroup.add(bl1);
+        const bl2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), foxMatBlue); bl2.position.set(0.3, 0.3, 0.6); foxGroup.add(bl2);
+        foxGroup.scale.set(1.5, 1.5, 1.5);
+
+        const trexGroup = new THREE.Group(); trexGroup.visible = false; playerGroup.add(trexGroup);
+        const trexMat = new THREE.MeshLambertMaterial({color: 0x114411}); 
+        const trexBody = new THREE.Mesh(new THREE.BoxGeometry(3.0, 4.5, 4.0), trexMat); trexBody.position.set(0, 3.0, 0); trexGroup.add(trexBody);
+        const trexHead = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.5, 3.5), trexMat); trexHead.position.set(0, 6.0, -2.0); trexGroup.add(trexHead);
+        const eyeMat = new THREE.MeshBasicMaterial({color: 0xff0000});
+        const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), eyeMat); eyeL.position.set(-1.3, 0.5, -0.5); trexHead.add(eyeL);
+        const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), eyeMat); eyeR.position.set(1.3, 0.5, -0.5); trexHead.add(eyeR);
+        const toothMat = new THREE.MeshLambertMaterial({color: 0xffffff});
+        for(let i=0; i<4; i++) {
+            const tL = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.6, 4), toothMat); tL.position.set(-0.9, -1.2, -1.0 + (i * 0.6)); tL.rotation.x = Math.PI; trexHead.add(tL);
+            const tR = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.6, 4), toothMat); tR.position.set(0.9, -1.2, -1.0 + (i * 0.6)); tR.rotation.x = Math.PI; trexHead.add(tR);
+        }
+        const trexArmL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5, 0.5), trexMat); trexArmL.position.set(-1.8, 3.5, -1.5); trexArmL.rotation.x = -Math.PI/4; trexGroup.add(trexArmL);
+        const trexArmR = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5, 0.5), trexMat); trexArmR.position.set(1.8, 3.5, -1.5); trexArmR.rotation.x = -Math.PI/4; trexGroup.add(trexArmR);
+        const trexLegL = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.5, 1.5), trexMat); trexLegL.position.set(-1.0, 1.25, 0); trexGroup.add(trexLegL);
+        const trexLegR = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.5, 1.5), trexMat); trexLegR.position.set(1.0, 1.25, 0); trexGroup.add(trexLegR);
+        const trexTail = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 3.8), trexMat); trexTail.position.set(0, 2.0, 3.0); trexTail.rotation.x = Math.PI/6; trexGroup.add(trexTail);
+        trexGroup.scale.set(1.5, 1.5, 1.5); 
+
+        const dragonGroup = new THREE.Group(); dragonGroup.visible = false; playerGroup.add(dragonGroup);
+        const dragonMat = new THREE.MeshLambertMaterial({color: 0xcc0000}); 
+        const dBody = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 4), dragonMat); dBody.position.set(0, 2, 0); dragonGroup.add(dBody);
+        const dHead = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 2.5), dragonMat); dHead.position.set(0, 4, -2.5); dragonGroup.add(dHead);
+        const hornMat = new THREE.MeshLambertMaterial({color: 0xffffff});
+        const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.5, 4), hornMat); hornL.position.set(-0.6, 1.0, 0); hornL.rotation.x = -Math.PI / 4; dHead.add(hornL);
+        const hornR = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.5, 4), hornMat); hornR.position.set(0.6, 1.0, 0); hornR.rotation.x = -Math.PI / 4; dHead.add(hornR);
+        for(let i=0; i<3; i++){
+            const spike = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.2, 4), hornMat); spike.position.set(0, 1.8, -1.0 + i*1.2); dBody.add(spike);
+        }
+        let dragonWingL = new THREE.Mesh(new THREE.BoxGeometry(5, 0.2, 3), dragonMat); dragonWingL.position.set(-3.5, 3, 0); dragonWingL.rotation.z = -Math.PI/8; dragonGroup.add(dragonWingL);
+        let dragonWingR = new THREE.Mesh(new THREE.BoxGeometry(5, 0.2, 3), dragonMat); dragonWingR.position.set(3.5, 3, 0); dragonWingR.rotation.z = Math.PI/8; dragonGroup.add(dragonWingR);
+        const dTail = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 5), dragonMat); dTail.position.set(0, 1.5, 4); dTail.rotation.x = Math.PI/8; dragonGroup.add(dTail);
+        dragonGroup.scale.set(1.8, 1.8, 1.8);
+
+        const galaxyFoxGroup = new THREE.Group(); galaxyFoxGroup.visible = false; playerGroup.add(galaxyFoxGroup);
+        const gFoxMatBlack = new THREE.MeshLambertMaterial({color: 0x191970}); 
+        const gFoxMatMagenta = new THREE.MeshLambertMaterial({color: 0xff00ff}); 
+        const gFoxBody = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 1.6), gFoxMatBlack); gFoxBody.position.set(0, 1.0, 0); galaxyFoxGroup.add(gFoxBody);
+        const gFoxHead = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), gFoxMatBlack); gFoxHead.position.set(0, 1.4, -0.9); galaxyFoxGroup.add(gFoxHead);
+        const gEarL = new THREE.Mesh(earGeom, gFoxMatMagenta); gEarL.position.set(-0.25, 0.4, 0); gFoxHead.add(gEarL);
+        const gEarR = new THREE.Mesh(earGeom, gFoxMatMagenta); gEarR.position.set(0.25, 0.4, 0); gFoxHead.add(gEarR);
+        const gfl1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), gFoxMatMagenta); gfl1.position.set(-0.3, 0.3, -0.6); galaxyFoxGroup.add(gfl1);
+        const gfl2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), gFoxMatMagenta); gfl2.position.set(0.3, 0.3, -0.6); galaxyFoxGroup.add(gfl2);
+        const gbl1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), gFoxMatMagenta); gbl1.position.set(-0.3, 0.3, 0.6); galaxyFoxGroup.add(gbl1);
+        const gbl2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), gFoxMatMagenta); gbl2.position.set(0.3, 0.3, 0.6); galaxyFoxGroup.add(gbl2);
+        galaxyFoxGroup.scale.set(1.8, 1.8, 1.8);
+
+        const venomGroup = new THREE.Group(); venomGroup.visible = false; playerGroup.add(venomGroup);
+        const venomMat = new THREE.MeshLambertMaterial({color: 0x4B0082}); 
+        const slimeMat = new THREE.MeshLambertMaterial({color: 0x32CD32, transparent: true, opacity: 0.9}); 
+        const vBody = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.5, 4), venomMat); vBody.position.set(0, 2.5, 0); venomGroup.add(vBody);
+        let vWingL = new THREE.Mesh(new THREE.BoxGeometry(6, 0.2, 3), slimeMat); vWingL.position.set(-4, 3.5, 0); vWingL.rotation.z = -Math.PI/8; venomGroup.add(vWingL);
+        let vWingR = new THREE.Mesh(new THREE.BoxGeometry(6, 0.2, 3), slimeMat); vWingR.position.set(4, 3.5, 0); vWingR.rotation.z = Math.PI/8; venomGroup.add(vWingR);
+        const vTail = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 5), venomMat); vTail.position.set(0, 2, 4); vTail.rotation.x = Math.PI/8; venomGroup.add(vTail);
+        function createVenomHead(x, y, z, rotY) {
+            const headGroup = new THREE.Group(); headGroup.position.set(x, y, z); headGroup.rotation.y = rotY;
+            const headBase = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 2.5), venomMat); headGroup.add(headBase);
+            const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), eyeMat); eyeL.position.set(-0.8, 0.5, -0.5); headGroup.add(eyeL);
+            const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), eyeMat); eyeR.position.set(0.8, 0.5, -0.5); headGroup.add(eyeR);
+            const horn = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.5, 4), slimeMat); horn.position.set(0, 1.2, 0.5); horn.rotation.x = -Math.PI / 6; headGroup.add(horn);
+            venomGroup.add(headGroup);
+        }
+        createVenomHead(0, 4.5, -2.5, 0); 
+        createVenomHead(-1.8, 4.0, -1.5, Math.PI / 6); 
+        createVenomHead(1.8, 4.0, -1.5, -Math.PI / 6); 
+        venomGroup.scale.set(1.6, 1.6, 1.6);
+
+        const yetiGroup = new THREE.Group(); yetiGroup.visible = false; playerGroup.add(yetiGroup);
+        const yetiFurMat = new THREE.MeshLambertMaterial({color: 0xffffff}); 
+        const yetiSkinMat = new THREE.MeshLambertMaterial({color: 0x88ccff}); 
+        const yBody = new THREE.Mesh(new THREE.BoxGeometry(3, 3.5, 2.5), yetiFurMat); yBody.position.set(0, 2.5, 0); yBody.rotation.x = Math.PI / 12; yetiGroup.add(yBody);
+        const yChest = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.5, 1), yetiSkinMat); yChest.position.set(0, 3.0, 1.0); yChest.rotation.x = Math.PI / 12; yetiGroup.add(yChest);
+        const yHead = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), yetiSkinMat); yHead.position.set(0, 4.2, 1.2); yetiGroup.add(yHead);
+        const yBrow = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 0.5), yetiFurMat); yBrow.position.set(0, 0.6, 0.6); yHead.add(yBrow);
+        const yArmL = new THREE.Mesh(new THREE.BoxGeometry(1.2, 4, 1.2), yetiFurMat); yArmL.position.set(-2.2, 2.0, 0.5); yetiGroup.add(yArmL);
+        const yArmR = new THREE.Mesh(new THREE.BoxGeometry(1.2, 4, 1.2), yetiFurMat); yArmR.position.set(2.2, 2.0, 0.5); yetiGroup.add(yArmR);
+        const yLegL = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.5, 1.2), yetiFurMat); yLegL.position.set(-1.0, 0.75, 0); yetiGroup.add(yLegL);
+        const yLegR = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.5, 1.2), yetiFurMat); yLegR.position.set(1.0, 0.75, 0); yetiGroup.add(yLegR);
+        yetiGroup.scale.set(1.5, 1.5, 1.5);
+
+        const tailsGroup = new THREE.Group();
+        playerGroup.add(tailsGroup);
+        scene.add(playerGroup);
+
+        // 상태 변수
+        let playerHP = 100, maxHP = 100, playerLevel = 1, playerMoney = 0, currentFruit = "없음", maxLevel = 2800;
+        let hasPower = false, powerColor = 0x000000, activeFruit = null; 
+        
+        let isKitsuneForm = false, isTRexForm = false, isDragonForm = false, isGalaxyKitsuneForm = false;
+        let isVenomForm = false, isYetiForm = false, isSniperMode = false; 
+
+        let actionTime = 0, actionType = 0;
+        const fruits = [], enemies = [], magics = [], bosses = [];
+
+        // 물리 변수 (무중력 환경)
+        let playerVelocity = new THREE.Vector3(0, 0, 0); 
+        const gravity = 0.0; // 무중력 상태 (완전 0으로 설정하여 떠다님)
+        let lastDir = new THREE.Vector3(0, 0, -1); 
+
+        // 입력 처리
+        let isDragging = false, prevMouse = { x: 0, y: 0 }, camAngleX = 0, camAngleY = Math.PI / 6;
+        window.addEventListener('mousedown', () => isDragging = true);
+        window.addEventListener('mouseup', () => isDragging = false);
+        window.addEventListener('mousemove', (e) => {
+            if (isDragging) {
+                camAngleX -= (e.offsetX - prevMouse.x) * 0.01;
+                camAngleY -= (e.offsetY - prevMouse.y) * 0.01;
+                camAngleY = Math.max(0.1, Math.min(Math.PI / 2 - 0.1, camAngleY));
+            }
+            prevMouse = { x: e.offsetX, y: e.offsetY };
+        });
+
+        const keys = {};
+        window.addEventListener('keydown', e => {
+            let k = e.key.toLowerCase();
+            if (k === 'spacebar') k = ' '; // 스페이스바 단순화
+            keys[k] = true;
+            
+            if (k === 'g') {
+                isSniperMode = !isSniperMode;
+                camera.fov = isSniperMode ? 20 : 75; 
+                camera.updateProjectionMatrix();
+                document.getElementById('crosshair').style.display = isSniperMode ? 'block' : 'none'; 
+                sniper.visible = isSniperMode && !isKitsuneForm && !isTRexForm && !isDragonForm && !isGalaxyKitsuneForm && !isVenomForm && !isYetiForm; 
+            }
+            if (k === 'f' && isSniperMode) shootSniper();
+
+            if (hasPower && !isSniperMode) {
+                if (k === 'z') shootMagic(1); if (k === 'x') shootMagic(2); if (k === 'c') shootMagic(3); if (k === 'v') shootMagic(4);
+            }
+            
+            if (k === 't' && activeFruit) {
+                let formName = "";
+                if (activeFruit.name.includes("Galaxy")) formName = "galaxy";
+                else if (activeFruit.name.includes("Kitsune")) formName = "kitsune";
+                else if (activeFruit.name.includes("T-Rex")) formName = "trex";
+                else if (activeFruit.name.includes("Dragon")) formName = "dragon";
+                else if (activeFruit.name.includes("Venom")) formName = "venom";
+                else if (activeFruit.name.includes("Yeti")) formName = "yeti";
+                else return; 
+                
+                if ((formName === "kitsune" && isKitsuneForm) || (formName === "trex" && isTRexForm) || (formName === "dragon" && isDragonForm) ||
+                    (formName === "venom" && isVenomForm) || (formName === "yeti" && isYetiForm) || (formName === "galaxy" && isGalaxyKitsuneForm)) {
+                    isKitsuneForm = isTRexForm = isDragonForm = isGalaxyKitsuneForm = isVenomForm = isYetiForm = false;
+                } else {
+                    isKitsuneForm = (formName === "kitsune"); isTRexForm = (formName === "trex"); isDragonForm = (formName === "dragon");
+                    isGalaxyKitsuneForm = (formName === "galaxy"); isVenomForm = (formName === "venom"); isYetiForm = (formName === "yeti");
+                }
+                
+                isSniperMode = false; camera.fov = 75; camera.updateProjectionMatrix(); document.getElementById('crosshair').style.display = 'none'; sniper.visible = false;
+                head.visible = torso.visible = armL.visible = armR.visible = legL.visible = legR.visible = coat.visible = false;
+                foxGroup.visible = trexGroup.visible = dragonGroup.visible = galaxyFoxGroup.visible = venomGroup.visible = yetiGroup.visible = false;
+                tailsGroup.visible = true;
+
+                let shoutMsg = ""; let shoutColor = "#fff";
+
+                if (isGalaxyKitsuneForm) {
+                    galaxyFoxGroup.visible = true; tailsGroup.scale.set(1.5, 1.5, 1.5); tailsGroup.position.set(0, 1.5, 1.5); 
+                    shoutMsg = "갤럭시 변신!! 🌌"; shoutColor = "#ff00ff";
+                } else if (isVenomForm) {
+                    venomGroup.visible = true; tailsGroup.visible = false; shoutMsg = "베놈 3두룡!! 🐉☠️"; shoutColor = "#8A2BE2";
+                } else if (isYetiForm) {
+                    yetiGroup.visible = true; tailsGroup.visible = false; shoutMsg = "예티 변신!! ❄️"; shoutColor = "#00ffff";
+                } else if (isKitsuneForm) {
+                    foxGroup.visible = true; tailsGroup.scale.set(1.5, 1.5, 1.5); tailsGroup.position.set(0, 1.5, 1.5); 
+                    shoutMsg = "키츠네 변신!! 🦊"; shoutColor = "#0088ff";
+                } else if (isTRexForm) {
+                    trexGroup.visible = true; tailsGroup.scale.set(1, 1, 1); tailsGroup.position.set(0, 0, 0); 
+                    shoutMsg = "티렉스 변신!! 🦖"; shoutColor = "#32cd32";
+                } else if (isDragonForm) {
+                    dragonGroup.visible = true; tailsGroup.visible = false; shoutMsg = "드래곤 변신!! 🐉"; shoutColor = "#ff0000";
+                } else {
+                    head.visible = torso.visible = armL.visible = armR.visible = legL.visible = legR.visible = coat.visible = true;
+                    tailsGroup.scale.set(1, 1, 1); tailsGroup.position.set(0, 0, 0); 
+                }
+
+                if (shoutMsg) {
+                    const shout = document.createElement('div'); shout.innerText = shoutMsg;
+                    shout.style.position = 'absolute'; shout.style.color = shoutColor; shout.style.fontSize = '50px'; shout.style.left = '50%'; shout.style.top = '30%';
+                    shout.style.transform = 'translate(-50%, -50%)'; shout.style.textShadow = '4px 4px 0 #000'; shout.style.zIndex = 200; document.body.appendChild(shout);
+                    setTimeout(() => shout.remove(), 1000);
+                }
+            }
+        });
+        window.addEventListener('keyup', e => {
+            let k = e.key.toLowerCase();
+            if (k === 'spacebar') k = ' ';
+            keys[k] = false;
+        });
+
+        function updateUI() {
+            document.getElementById('hp').innerText = playerHP; document.getElementById('maxhp').innerText = maxHP;
+            document.getElementById('level').innerText = playerLevel; document.getElementById('money').innerText = playerMoney;
+            document.getElementById('fruit').innerText = currentFruit;
+        }
+
+        document.getElementById('stats-btn').addEventListener('click', () => {
+            const msg = document.createElement('div'); msg.innerText = "최강의 영웅이 되자!! ⚔️";
+            msg.style.position = 'absolute'; msg.style.color = '#ff5555'; msg.style.fontSize = '40px'; msg.style.left = '20%'; msg.style.top = '15%';
+            msg.style.transform = 'translate(-50%, -50%)'; msg.style.textShadow = '3px 3px 0 #000'; msg.style.zIndex = 200; document.body.appendChild(msg);
+            setTimeout(() => msg.remove(), 1000);
+        });
+
+        document.getElementById('status-btn').addEventListener('click', () => {
+            const msg = document.createElement('div'); msg.innerText = "돈 많이 모으자!! 💰";
+            msg.style.position = 'absolute'; msg.style.color = 'yellow'; msg.style.fontSize = '40px'; msg.style.left = '50%'; msg.style.top = '15%';
+            msg.style.transform = 'translate(-50%, -50%)'; msg.style.textShadow = '3px 3px 0 #000'; msg.style.zIndex = 200; document.body.appendChild(msg);
+            setTimeout(() => msg.remove(), 1000);
+        });
+
+        function shootSniper() {
+            const sGeom = new THREE.CylinderGeometry(0.3, 0.3, 3.0, 8); sGeom.rotateX(Math.PI / 2);
+            const bullet = new THREE.Mesh(sGeom, new THREE.MeshBasicMaterial({color: 0xffff00}));
+            bullet.position.copy(playerGroup.position); bullet.position.y += 4.8; 
+            const dir = new THREE.Vector3(-Math.sin(camAngleX), 0, -Math.cos(camAngleX)).normalize();
+            bullet.lookAt(bullet.position.clone().add(dir)); scene.add(bullet);
+            magics.push({ mesh: bullet, dir: dir, speed: 6.0, hitRange: 3.0, isSuperBomb: false });
+            const shout = document.createElement('div'); shout.innerText = "탕!! 💥";
+            shout.style.position = 'absolute'; shout.style.color = 'yellow'; shout.style.fontSize = '45px'; shout.style.left = '50%'; shout.style.top = '40%';
+            shout.style.transform = 'translate(-50%, -50%)'; shout.style.textShadow = '3px 3px 0 #000'; shout.style.zIndex = 200; document.body.appendChild(shout);
+            setTimeout(() => shout.remove(), 400);
+        }
+
+        function shootMagic(typeKey) {
+            if (!activeFruit) return; 
+            actionTime = 1.0; actionType = typeKey; 
+            let dirs = [], scales = [], speeds = [], speedMult = 1;
+            if (activeFruit.name.includes("Flame")) speedMult = 1.5; if (activeFruit.name.includes("Light")) speedMult = 2.5; 
+            if (activeFruit.name.includes("Ice")) speedMult = 0.8; if (activeFruit.name.includes("Shadow")) speedMult = 0.6; 
+            if (activeFruit.name.includes("T-Rex")) speedMult = 0.7; if (activeFruit.name.includes("Kitsune")) speedMult = 1.2; 
+            if (activeFruit.name.includes("Dragon")) speedMult = 1.0; if (activeFruit.name.includes("Galaxy")) speedMult = 3.0; 
+            if (activeFruit.name.includes("Control")) speedMult = 1.0; if (activeFruit.name.includes("Venom")) speedMult = 0.9;
+            if (activeFruit.name.includes("Yeti")) speedMult = 0.8; 
+            const sizeMult = 2.5; 
+
+            if (activeFruit.name.includes("Galaxy")) {
+                if (typeKey === 1) { for(let i=-1; i<=1; i++) { dirs.push(lastDir.clone().applyAxisAngle(new THREE.Vector3(0,1,0), i * 0.1)); scales.push(3.0 * sizeMult); speeds.push(1.5 * speedMult); } }
+                else if (typeKey === 2) { for(let i=0; i<20; i++) { dirs.push(lastDir.clone().applyAxisAngle(new THREE.Vector3(0,1,0), (i-9.5) * 0.15)); scales.push(1.5 * sizeMult); speeds.push(2.0 * speedMult); } }
+                else if (typeKey === 3) { dirs.push(lastDir.clone()); scales.push(10.0 * sizeMult); speeds.push(0.4 * speedMult); }
+                else if (typeKey === 4) { for(let i=0; i<36; i++) { dirs.push(new THREE.Vector3(1,0,0).applyAxisAngle(new THREE.Vector3(0,1,0), i * Math.PI/18)); scales.push(5.0 * sizeMult); speeds.push(1.0 * speedMult); } }
+            } else if (activeFruit.name.includes("Control")) {
+                if (typeKey === 1) { dirs.push(lastDir.clone()); scales.push(15.0 * sizeMult); speeds.push(0.01 * speedMult); }
+                else if (typeKey === 2) { dirs.push(lastDir.clone()); scales.push(3.0 * sizeMult); speeds.push(0.8 * speedMult); }
+                else if (typeKey === 3) { for(let i=-1; i<=1; i++) { dirs.push(lastDir.clone().applyAxisAngle(new THREE.Vector3(0,1,0), i * 0.2)); scales.push(2.0 * sizeMult); speeds.push(1.2 * speedMult); } }
+                else if (typeKey === 4) { for(let i=0; i<12; i++) { dirs.push(lastDir.clone().applyAxisAngle(new THREE.Vector3(0,1,0), (Math.random() - 0.5) * 2)); scales.push(2.0 * sizeMult); speeds.push(1.0 * speedMult); } }
+            } else if (activeFruit.name.includes("Venom")) {
+                if (typeKey === 1) { dirs.push(lastDir.clone()); scales.push(2.5 * sizeMult); speeds.push(0.5 * speedMult); }
+                else if (typeKey === 2) { for(let i=0; i<5; i++) { dirs.push(lastDir.clone().applyAxisAngle(new THREE.Vector3(0,1,0), (i-2)*0.1)); scales.push(1.0 * sizeMult); speeds.push(1.5 * speedMult); } }
+                else if (typeKey === 3) { dirs.push(lastDir.clone()); scales.push(5.0 * sizeMult); speeds.push(0.2 * speedMult); }
+                else if (typeKey === 4) { for(let i=0; i<8; i++) { dirs.push(new THREE.Vector3(1,0,0).applyAxisAngle(new THREE.Vector3(0,1,0), i * Math.PI/4)); scales.push(4.0 * sizeMult); speeds.push(0.8 * speedMult); } }
+            } else if (activeFruit.name.includes("Yeti")) {
+                if (typeKey === 1) { dirs.push(lastDir.clone()); scales.push(2.5 * sizeMult); speeds.push(0.8 * speedMult); } 
+                else if (typeKey === 2) { for(let i=-2; i<=2; i++) { dirs.push(lastDir.clone().applyAxisAngle(new THREE.Vector3(0,1,0), i * 0.2)); scales.push(1.5 * sizeMult); speeds.push(0.9 * speedMult); } } 
+                else if (typeKey === 3) { for(let i=0; i<6; i++) { dirs.push(new THREE.Vector3(1,0,0).applyAxisAngle(new THREE.Vector3(0,1,0), i * Math.PI/3)); scales.push(2.5 * sizeMult); speeds.push(0.7 * speedMult); } } 
+                else if (typeKey === 4) { dirs.push(lastDir.clone()); scales.push(8.0 * sizeMult); speeds.push(0.3 * speedMult); } 
+            } else if (activeFruit.name.includes("Dragon")) {
+                if (typeKey === 1) { dirs.push(lastDir.clone()); scales.push(2.0 * sizeMult); speeds.push(1.0 * speedMult); }
+                else if (typeKey === 2) { for(let i=-1; i<=1; i++) { dirs.push(lastDir.clone().applyAxisAngle(new THREE.Vector3(0,1,0), i * 0.4)); scales.push(2.5 * sizeMult); speeds.push(0.8 * speedMult); } }
+                else if (typeKey === 3) { for(let i=0; i<8; i++) { dirs.push(new THREE.Vector3(1,0,0).applyAxisAngle(new THREE.Vector3(0,1,0), i * Math.PI/4)); scales.push(1.5 * sizeMult); speeds.push(0.9 * speedMult); } }
+                else if (typeKey === 4) { dirs.push(lastDir.clone()); scales.push(8.0 * sizeMult); speeds.push(0.2 * speedMult); }
+            } else if (activeFruit.name.includes("T-Rex")) {
+                if (typeKey === 1) { dirs.push(lastDir.clone()); scales.push(1.5 * sizeMult); speeds.push(0.8 * speedMult); }
+                else if (typeKey === 2) { for(let i=0; i<12; i++) { dirs.push(new THREE.Vector3(1,0,0).applyAxisAngle(new THREE.Vector3(0,1,0), i * Math.PI/6)); scales.push(1.2 * sizeMult); speeds.push(0.4 * speedMult); } }
+                else if (typeKey === 3) { for(let i=-2; i<=2; i++) { dirs.push(lastDir.clone().applyAxisAngle(new THREE.Vector3(0,1,0), i * 0.3)); scales.push(1.8 * sizeMult); speeds.push(0.6 * speedMult); } }
+                else if (typeKey === 4) { dirs.push(lastDir.clone()); scales.push(6.0 * sizeMult); speeds.push(0.3 * speedMult); }
+            } else if (activeFruit.name.includes("Kitsune")) {
+                if (typeKey === 1) { dirs.push(lastDir.clone()); scales.push(1.0 * sizeMult); speeds.push(0.8 * speedMult); }
+                else if (typeKey === 2) { for(let i=0; i<6; i++) { dirs.push(lastDir.clone().applyAxisAngle(new THREE.Vector3(0,1,0), (i-2.5) * 0.2)); scales.push(1.0 * sizeMult); speeds.push(0.9 * speedMult); } }
+                else if (typeKey === 3) { dirs.push(new THREE.Vector3(1,0,0), new THREE.Vector3(-1,0,0), new THREE.Vector3(0,0,1), new THREE.Vector3(0,0,-1)); scales.push(1.5 * sizeMult); speeds.push(1.0 * speedMult); }
+                else if (typeKey === 4) { for(let i=0; i<16; i++) { dirs.push(new THREE.Vector3(1,0,0).applyAxisAngle(new THREE.Vector3(0,1,0), i * Math.PI/8)); scales.push(2.0 * sizeMult); speeds.push(0.7 * speedMult); } }
+            } else {
+                if (typeKey === 1) { dirs.push(lastDir.clone()); scales.push(1 * sizeMult); speeds.push(0.6 * speedMult); }
+                else if (typeKey === 2) { dirs.push(lastDir.clone()); dirs.push(lastDir.clone().applyAxisAngle(new THREE.Vector3(0,1,0), 0.5)); dirs.push(lastDir.clone().applyAxisAngle(new THREE.Vector3(0,1,0), -0.5)); scales.push(1 * sizeMult, 1 * sizeMult, 1 * sizeMult); speeds.push(0.6 * speedMult, 0.6 * speedMult, 0.6 * speedMult); }
+                else if (typeKey === 3) { for(let i=0; i<8; i++) { dirs.push(new THREE.Vector3(1,0,0).applyAxisAngle(new THREE.Vector3(0,1,0), i * Math.PI/4)); scales.push(0.8 * sizeMult); speeds.push(0.8 * speedMult); } }
+                else if (typeKey === 4) { dirs.push(lastDir.clone()); scales.push(3 * sizeMult); speeds.push(0.3 * speedMult); }
+            }
+
+            for(let i=0; i<dirs.length; i++) {
+                let mGeom;
+                if (activeFruit.name.includes("Galaxy")) {
+                    if (typeKey === 3) mGeom = new THREE.SphereGeometry(1.5 * scales[i], 32, 32); else mGeom = new THREE.DodecahedronGeometry(1.5 * scales[i]); 
+                } else if (activeFruit.name.includes("Control")) {
+                    if (typeKey === 1) mGeom = new THREE.SphereGeometry(1.5 * scales[i], 32, 32); 
+                    else if (typeKey === 2 || typeKey === 4) mGeom = new THREE.BoxGeometry(1.5 * scales[i], 1.5 * scales[i], 1.5 * scales[i]); else mGeom = new THREE.BoxGeometry(0.5, 5, 0.5); 
+                } else if (activeFruit.name.includes("Venom") || activeFruit.name.includes("Yeti")) {
+                    mGeom = new THREE.DodecahedronGeometry(1.5 * scales[i]); 
+                } else if (activeFruit.name.includes("Shadow")) mGeom = new THREE.SphereGeometry(1.5 * scales[i], 16, 16); 
+                else if (activeFruit.name.includes("Flame")) mGeom = new THREE.BoxGeometry(2 * scales[i], 2 * scales[i], 2 * scales[i]); 
+                else if (activeFruit.name.includes("Ice")) { mGeom = new THREE.ConeGeometry(1 * scales[i], 3 * scales[i], 8); mGeom.rotateX(Math.PI / 2); }
+                else if (activeFruit.name.includes("Light")) { mGeom = new THREE.CylinderGeometry(0.3 * scales[i], 0.3 * scales[i], 4 * scales[i], 8); mGeom.rotateX(Math.PI / 2); }
+                else if (activeFruit.name.includes("T-Rex")) { if (typeKey === 4) mGeom = new THREE.SphereGeometry(1.5 * scales[i], 16, 16); else mGeom = new THREE.DodecahedronGeometry(1.5 * scales[i]); }
+                else if (activeFruit.name.includes("Kitsune")) { mGeom = new THREE.ConeGeometry(0.8 * scales[i], 2.5 * scales[i], 4); mGeom.rotateX(Math.PI / 2); }
+                else mGeom = new THREE.SphereGeometry(1.5 * scales[i], 16, 16); 
+
+                const isControlRoom = activeFruit.name.includes("Control") && typeKey === 1;
+                const mMat = new THREE.MeshBasicMaterial({ color: powerColor, transparent: (activeFruit.name.includes("T-Rex") && typeKey === 4) || isControlRoom, opacity: isControlRoom ? 0.3 : 0.6 });
+                const magic = new THREE.Mesh(mGeom, mMat);
+                magic.position.copy(playerGroup.position); magic.position.y += 4.8; 
+                magic.lookAt(magic.position.clone().add(dirs[i])); scene.add(magic);
+                magics.push({ mesh: magic, dir: dirs[i].normalize(), speed: speeds[i], hitRange: 3.0 * scales[i], isSuperBomb: (typeKey === 4 || isControlRoom) });
+            }
+
+            const shoutText = activeFruit.skills[typeKey - 1];
+            const shout = document.createElement('div'); shout.innerText = shoutText;
+            shout.style.position = 'absolute'; shout.style.color = 'white'; shout.style.fontSize = typeKey === 4 ? '60px' : '40px';
+            shout.style.left = '50%'; shout.style.top = '40%'; shout.style.transform = 'translate(-50%, -50%)'; shout.style.textShadow = '3px 3px 0 #000';
+            shout.style.zIndex = 200; document.body.appendChild(shout); setTimeout(() => shout.remove(), 500);
+        }
+
+        function spawnEnemy() {
+            const eGroup = new THREE.Group();
+            const skinMat = new THREE.MeshLambertMaterial({color: 0x2f4f4f}); const clothesMat = new THREE.MeshLambertMaterial({color: 0x111111}); 
+            const eHead = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), skinMat); eHead.position.set(0, 2.6, 0);
+            const eyeMat = new THREE.MeshBasicMaterial({color: 0xff0000});
+            const eEyeL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.1), eyeMat); eEyeL.position.set(-0.2, 0.1, 0.41); eHead.add(eEyeL);
+            const eEyeR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.1), eyeMat); eEyeR.position.set(0.2, 0.1, 0.41); eHead.add(eEyeR);
+            eGroup.add(eHead);
+            const eTorso = new THREE.Mesh(new THREE.BoxGeometry(1, 1.2, 0.6), clothesMat); eTorso.position.set(0, 1.6, 0); eGroup.add(eTorso);
+            const eArmL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.2, 0.4), skinMat); eArmL.position.set(-0.7, 2.0, 0.4); eArmL.rotation.x = -Math.PI / 2; eGroup.add(eArmL);
+            const eArmR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.2, 0.4), skinMat); eArmR.position.set(0.7, 2.0, 0.4); eArmR.rotation.x = -Math.PI / 2; eGroup.add(eArmR);
+            const eLegL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1, 0.45), clothesMat); eLegL.position.set(-0.25, 0.5, 0); eGroup.add(eLegL);
+            const eLegR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1, 0.45), clothesMat); eLegR.position.set(0.25, 0.5, 0); eGroup.add(eLegR);
+            eGroup.scale.set(1.5, 1.5, 1.5); eGroup.userData = { hp: 50 }; 
+            
+            // 땅이 아닌 플레이어의 높이 근처에서 공중에 나타나도록 변경
+            eGroup.position.set(playerGroup.position.x + (Math.random() > 0.5 ? 40 : -40), 20 + Math.random() * 30, playerGroup.position.z + (Math.random() > 0.5 ? 40 : -40));
+            scene.add(eGroup); enemies.push(eGroup);
+        }
+        setInterval(spawnEnemy, 6000); 
+
+        // 해군 중장(Vice Admiral) 보스 스폰!
+        function spawnViceAdmiral() {
+            const bGroup = new THREE.Group();
+            const skinMat = new THREE.MeshLambertMaterial({color: 0xffe0bd});
+            const suitMat = new THREE.MeshLambertMaterial({color: 0x111111});
+            const coatMat = new THREE.MeshLambertMaterial({color: 0xffffff});
+            const epauletMat = new THREE.MeshLambertMaterial({color: 0xffd700});
+
+            const bHead = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), skinMat); bHead.position.set(0, 5, 0); bGroup.add(bHead);
+            const bTorso = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3, 1.5), suitMat); bTorso.position.set(0, 2.5, 0); bGroup.add(bTorso);
+            const bCoat = new THREE.Mesh(new THREE.BoxGeometry(3.0, 4, 1.8), coatMat); bCoat.position.set(0, 2.5, -0.2); bGroup.add(bCoat);
+            const epL = new THREE.Mesh(new THREE.BoxGeometry(1, 0.5, 1), epauletMat); epL.position.set(-1.8, 4.5, 0); bGroup.add(epL);
+            const epR = new THREE.Mesh(new THREE.BoxGeometry(1, 0.5, 1), epauletMat); epR.position.set(1.8, 4.5, 0); bGroup.add(epR);
+            
+            const bArmL = new THREE.Mesh(new THREE.BoxGeometry(1, 3, 1), suitMat); bArmL.position.set(-2.0, 2.5, 0); bGroup.add(bArmL);
+            const bArmR = new THREE.Mesh(new THREE.BoxGeometry(1, 3, 1), suitMat); bArmR.position.set(2.0, 2.5, 0); bGroup.add(bArmR);
+            const bLegL = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2, 1.2), suitMat); bLegL.position.set(-0.8, 0.5, 0); bGroup.add(bLegL);
+            const bLegR = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2, 1.2), suitMat); bLegR.position.set(0.8, 0.5, 0); bGroup.add(bLegR);
+
+            bGroup.scale.set(3, 3, 3);
+            bGroup.userData = { hp: 8000, type: 'vice_admiral', lastAttack: 0 };
+            bGroup.position.set(playerGroup.position.x + (Math.random() > 0.5 ? 120 : -120), 30 + Math.random() * 40, playerGroup.position.z + (Math.random() > 0.5 ? 120 : -120));
+            scene.add(bGroup); bosses.push(bGroup);
+
+            const shout = document.createElement('div');
+            shout.innerText = "🚨 비밀 보스: 무중력 속성 해군 중장 출현!! 🚨";
+            shout.style.position = 'absolute'; shout.style.color = '#ffffff';
+            shout.style.fontSize = '50px'; shout.style.left = '50%'; shout.style.top = '20%';
+            shout.style.transform = 'translate(-50%, -50%)'; shout.style.textShadow = '4px 4px 0 #0000ff';
+            shout.style.zIndex = 200; document.body.appendChild(shout);
+            setTimeout(() => shout.remove(), 4000);
+        }
+        setInterval(() => { if (Math.random() < 0.4) spawnViceAdmiral(); }, 45000);
+
+        const fruitTypes = [
+            { name: "어둠 열매(Shadow)", color: 0x282828, powerColor: 0x9600ff, bodyColor: 0x320032, faceColor: 0x960096, skills: ["그림자 공!", "3단 그림자!", "사방 블랙홀!", "지옥의 어둠 폭탄!!"] },
+            { name: "불꽃 열매(Flame)", color: 0xff4500, powerColor: 0xff3200, bodyColor: 0xc83200, faceColor: 0xff9632, skills: ["파이어볼!", "불꽃 세갈래!", "회오리 불꽃!", "화산 대폭발!!"] },
+            { name: "얼음 열매(Ice)", color: 0x00ffff, powerColor: 0x64c8ff, bodyColor: 0x0064c8, faceColor: 0x96ffff, skills: ["얼음 송곳!", "눈보라 슝슝!", "얼음 팡팡!", "거대 빙산 떨어지기!!"] },
+            { name: "빛 열매(Light)", color: 0xffff00, powerColor: 0xffffff, bodyColor: 0xc8c800, faceColor: 0xffff96, skills: ["빛의 레이저!", "세줄기 빛!", "눈부신 섬광!", "천상의 빛!!"] },
+            { name: "키츠네 열매(Kitsune)", color: 0xff8c00, powerColor: 0x00ffff, bodyColor: 0xffa500, faceColor: 0xffffff, skills: ["여우 불꽃!", "꼬리 치기!", "환상의 여우!", "구미호 대폭발!!"] },
+            { name: "티렉스 열매(T-Rex)", color: 0x228B22, powerColor: 0x8B0000, bodyColor: 0x006400, faceColor: 0x32CD32, skills: ["공룡 물기!", "공룡 발구르기!", "꼬리 휩쓸기!", "티렉스 대포효!!"] },
+            { name: "드래곤 열매(Dragon)", color: 0xcc0000, powerColor: 0xffaa00, bodyColor: 0x8b0000, faceColor: 0xff0000, skills: ["드래곤 브레스!", "화염 폭풍!", "용의 꼬리!", "초거대 메테오!!"] },
+            { name: "갤럭시 키츠네(Galaxy Kitsune)", color: 0x191970, powerColor: 0xff00ff, bodyColor: 0x000033, faceColor: 0xff00ff, skills: ["은하수 펀치!", "유성우 꼬리!", "블랙홀 폭발!", "우주 대폭발 빅뱅!!"] },
+            { name: "컨트롤 열매(Control)", color: 0x0000ff, powerColor: 0x00aaff, bodyColor: 0x000088, faceColor: 0x0000ff, skills: ["룸(ROOM)!", "공중 부양!", "에코 나이프!", "감마 러쉬!!"] },
+            { name: "독 열매(Venom)", color: 0x8A2BE2, powerColor: 0x32CD32, bodyColor: 0x4B0082, faceColor: 0x32CD32, skills: ["독 구름!", "맹독 화살!", "독 웅덩이!", "베놈 데몬 폭발!!"] },
+            { name: "예티 열매(Yeti)", color: 0xffffff, powerColor: 0x00ffff, bodyColor: 0xffffff, faceColor: 0x00ffff, skills: ["거대 눈뭉치!", "얼음 파편!", "예티의 분노!", "초거대 눈사태!!"] } 
+        ];
+
+        function spawnFruit() {
+            const type = fruitTypes[Math.floor(Math.random() * fruitTypes.length)];
+            const fruitGroup = new THREE.Group();
+            fruitGroup.position.set(playerGroup.position.x + (Math.random() - 0.5) * 80, 20 + Math.random() * 30, playerGroup.position.z + (Math.random() - 0.5) * 80); // 열매 공중 스폰
+            fruitGroup.userData = type;
+
+            const fGeom = new THREE.BoxGeometry(1.2, 1.2, 1.2);
+            const fCube = new THREE.Mesh(fGeom, new THREE.MeshLambertMaterial({color: type.color}));
+            fruitGroup.add(fCube);
+
+            const faceMat = new THREE.MeshBasicMaterial({color: 0x000000}); const blushMat = new THREE.MeshBasicMaterial({color: 0xff88aa});
+            const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.1), faceMat); eyeL.position.set(-0.3, 0.1, 0.61); fruitGroup.add(eyeL);
+            const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.1), faceMat); eyeR.position.set(0.3, 0.1, 0.61); fruitGroup.add(eyeR);
+            const blushL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.1), blushMat); blushL.position.set(-0.5, -0.1, 0.61); fruitGroup.add(blushL);
+            const blushR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.1), blushMat); blushR.position.set(0.5, -0.1, 0.61); fruitGroup.add(blushR);
+            const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.1), faceMat); mouth.position.set(0, -0.2, 0.61); fruitGroup.add(mouth);
+
+            if (type.name.includes("Dragon")) {
+                fruitGroup.scale.set(3.0, 3.0, 3.0); fruitGroup.position.y += 2.5; 
+                const fWingMat = new THREE.MeshLambertMaterial({color: type.color});
+                const fWingL = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.2, 0.8), fWingMat); fWingL.position.set(-1.0, 0, 0); fWingL.rotation.z = Math.PI / 8; fruitGroup.add(fWingL);
+                const fWingR = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.2, 0.8), fWingMat); fWingR.position.set(1.0, 0, 0); fWingR.rotation.z = -Math.PI / 8; fruitGroup.add(fWingR);
+            } else if (type.name.includes("Galaxy") || type.name.includes("Control") || type.name.includes("Venom") || type.name.includes("Yeti")) {
+                fruitGroup.scale.set(2.5, 2.5, 2.5); fruitGroup.position.y += 1.5; 
+            }
+            scene.add(fruitGroup); fruits.push(fruitGroup);
+        }
+        setInterval(spawnFruit, 4000); spawnFruit(); 
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = Date.now() * 0.005;
+
+            const forward = new THREE.Vector3(-Math.sin(camAngleX), 0, -Math.cos(camAngleX)).normalize();
+            const right = new THREE.Vector3(Math.cos(camAngleX), 0, -Math.sin(camAngleX)).normalize();
+            
+            let moved = false; let speed = 0.5; 
+            if (isKitsuneForm) speed = 1.0; if (isTRexForm) speed = 0.8; if (isDragonForm) speed = 0.9; 
+            if (isVenomForm) speed = 0.7; if (isYetiForm) speed = 0.8; if (isGalaxyKitsuneForm) speed = 1.5; 
+            if (isSniperMode) speed = 0.1;
+
+            // 무중력 움직임 물리 연산 (추진 시스템)
+            const thrust = speed * 0.15;
+            if (keys['arrowup'] || keys['w']) { playerVelocity.add(forward.clone().multiplyScalar(thrust)); lastDir.copy(forward); moved = true; }
+            if (keys['arrowdown'] || keys['s']) { playerVelocity.add(forward.clone().multiplyScalar(-thrust)); lastDir.copy(forward).negate(); moved = true;}
+            if (keys['arrowleft'] || keys['a']) { playerVelocity.add(right.clone().multiplyScalar(-thrust)); lastDir.copy(right).negate(); moved = true;}
+            if (keys['arrowright'] || keys['d']) { playerVelocity.add(right.clone().multiplyScalar(thrust)); lastDir.copy(right); moved = true;}
+            if (keys[' ']) { playerVelocity.y += thrust * 1.5; moved = true; } // 스페이스바: 위로 추진
+            if (keys['shift']) { playerVelocity.y -= thrust * 1.5; moved = true; } // 쉬프트: 아래로 추진
+
+            if (moved) playerGroup.rotation.y = Math.atan2(lastDir.x, lastDir.z);
+
+            if (actionTime > 0) {
+                actionTime -= 0.05;
+                if (actionType === 1 || actionType === 3) armR.rotation.x = -Math.PI * Math.sin(actionTime * Math.PI); 
+                else if (actionType === 2) { armL.rotation.x = -Math.PI * 0.8; armR.rotation.x = -Math.PI * 0.8; } 
+                else if (actionType === 4) playerGroup.rotation.y += 0.8; 
+            } else { armL.rotation.x = 0; armR.rotation.x = 0; }
+
+            if (isDragonForm) {
+                dragonWingL.rotation.z = -Math.PI/8 + Math.sin(time) * 0.5; dragonWingR.rotation.z = Math.PI/8 - Math.sin(time) * 0.5;  
+            } else if (isVenomForm) {
+                vWingL.rotation.z = -Math.PI/8 + Math.sin(time) * 0.5; vWingR.rotation.z = Math.PI/8 - Math.sin(time) * 0.5;  
+            }
+            
+            // 무중력 물리력 및 관성 등 적용
+            playerVelocity.y += gravity; 
+            playerVelocity.multiplyScalar(0.92); // 공간에서의 마찰력(서서히 느려짐)
+            playerGroup.position.add(playerVelocity);
+
+            if (playerGroup.position.y <= 0) { 
+                playerGroup.position.y = 0; 
+                playerVelocity.y = Math.abs(playerVelocity.y) * 0.5; // 표면에 닿으면 살짝 튕김
+            }
+
+            particles.rotation.y += 0.0005; // 별빛 회전 효과
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                const dir = new THREE.Vector3().subVectors(playerGroup.position, e.position); 
+                if (dir.length() > 0.1) { 
+                    dir.normalize(); 
+                    e.position.add(dir.clone().multiplyScalar(0.08)); 
+                    e.rotation.y = Math.atan2(dir.x, dir.z); 
+                    e.rotation.x = -Math.asin(dir.y); // 공중에서 위아래를 바라보게 설정
+                }
+                const hitDistance = (isDragonForm || isVenomForm) ? 6.0 : 4.0; 
+                if (e.position.distanceTo(playerGroup.position) < hitDistance) {
+                    const pushDir = new THREE.Vector3().subVectors(playerGroup.position, e.position).normalize();
+                    playerVelocity.add(pushDir.multiplyScalar(2)); playerHP -= 10; 
+                    if (playerHP <= 0) {
+                        playerHP = maxHP;
+                        const rMsg = document.createElement('div'); rMsg.innerText = "마법 부활!! ✨";
+                        rMsg.style.position = 'absolute'; rMsg.style.color = '#00ff00'; rMsg.style.fontSize = '50px'; rMsg.style.left = '50%'; rMsg.style.top = '30%';
+                        rMsg.style.transform = 'translate(-50%, -50%)'; rMsg.style.textShadow = '3px 3px 0 #000'; rMsg.style.zIndex = 200; document.body.appendChild(rMsg);
+                        setTimeout(() => rMsg.remove(), 1000);
+                    }
+                    if(!isDragonForm && !isVenomForm) playerVelocity.y += 0.5; 
+                    updateUI();
+                }
+            }
+
+            for (let i = bosses.length - 1; i >= 0; i--) {
+                const b = bosses[i];
+                const dir = new THREE.Vector3().subVectors(playerGroup.position, b.position); 
+                if (dir.length() > 0.1) { 
+                    dir.normalize(); 
+                    b.position.add(dir.clone().multiplyScalar(0.15)); 
+                    b.rotation.y = Math.atan2(dir.x, dir.z); 
+                    b.rotation.x = -Math.asin(dir.y); 
+                }
+                
+                if (b.position.distanceTo(playerGroup.position) < 15.0) {
+                    const pushDir = new THREE.Vector3().subVectors(playerGroup.position, b.position).normalize();
+                    playerVelocity.add(pushDir.multiplyScalar(20)); playerHP -= 40; 
+                    if (playerHP <= 0) { playerHP = maxHP; } updateUI();
+                }
+                
+                b.userData.lastAttack += 1;
+                if (b.userData.lastAttack > 100) { 
+                    b.userData.lastAttack = 0;
+                    const bMagicGeom = new THREE.SphereGeometry(3, 16, 16);
+                    const bMagicMat = new THREE.MeshBasicMaterial({color: 0xffffff, opacity: 0.9, transparent: true}); 
+                    const bMagic = new THREE.Mesh(bMagicGeom, bMagicMat);
+                    bMagic.position.copy(b.position); bMagic.position.y += 6;
+                    const aimDir = new THREE.Vector3().subVectors(playerGroup.position, b.position).normalize();
+                    scene.add(bMagic); magics.push({ mesh: bMagic, dir: aimDir, speed: 2.5, hitRange: 5.0, isSuperBomb: false, isEnemyMagic: true });
+                }
+            }
+
+            for (let i = magics.length - 1; i >= 0; i--) {
+                const m = magics[i]; m.mesh.position.add(m.dir.clone().multiplyScalar(m.speed)); 
+                let hit = false;
+                if (m.isEnemyMagic) {
+                    if (m.mesh.position.distanceTo(playerGroup.position) < m.hitRange + 4.0) {
+                        playerHP -= 20; if (playerHP <= 0) playerHP = maxHP; updateUI();
+                        scene.remove(m.mesh); magics.splice(i, 1); hit = true;
+                    }
+                } else {
+                    for (let j = enemies.length - 1; j >= 0; j--) {
+                        const e = enemies[j];
+                        if (m.mesh.position.distanceTo(e.position) < m.hitRange + 2.0) { 
+                            e.userData.hp -= m.hitRange * 20; 
+                            if (!m.isSuperBomb) { scene.remove(m.mesh); magics.splice(i, 1); hit = true; }
+                            if (e.userData.hp <= 0) {
+                                scene.remove(e); enemies.splice(j, 1);
+                                if (m.speed === 6.0) playerMoney += 300; else playerMoney += 100; 
+                                playerLevel += 5; if (playerLevel > maxLevel) playerLevel = maxLevel; updateUI();
+                            }
+                            break;
+                        }
+                    }
+                    if (!hit) {
+                        for (let j = bosses.length - 1; j >= 0; j--) {
+                            const b = bosses[j];
+                            if (m.mesh.position.distanceTo(b.position) < m.hitRange + 8.0) {
+                                b.userData.hp -= m.hitRange * 20;
+                                if (!m.isSuperBomb) { scene.remove(m.mesh); magics.splice(i, 1); hit = true; }
+                                if (b.userData.hp <= 0) {
+                                    scene.remove(b); bosses.splice(j, 1);
+                                    playerMoney += 15000; playerLevel += 100; 
+                                    if (playerLevel > maxLevel) playerLevel = maxLevel; updateUI();
+                                    
+                                    const winMsg = document.createElement('div'); winMsg.innerText = "해군 중장 처치!! 🎉💰";
+                                    winMsg.style.position = 'absolute'; winMsg.style.color = '#ffff00'; winMsg.style.fontSize = '50px'; winMsg.style.left = '50%'; winMsg.style.top = '30%';
+                                    winMsg.style.transform = 'translate(-50%, -50%)'; winMsg.style.textShadow = '3px 3px 0 #000'; winMsg.style.zIndex = 200; document.body.appendChild(winMsg);
+                                    setTimeout(() => winMsg.remove(), 3000);
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (!hit && m.mesh.position.distanceTo(playerGroup.position) > 300) { scene.remove(m.mesh); magics.splice(i, 1); }
+            }
+
+            for (let i = fruits.length - 1; i >= 0; i--) {
+                const f = fruits[i]; f.rotation.y += 0.03;
+                const hitDist = (f.userData.name.includes("Dragon") || f.userData.name.includes("Venom")) ? 8.0 : 5.0; 
+                if (f.position.distanceTo(playerGroup.position) < hitDist) {
+                    const type = f.userData; currentFruit = type.name; activeFruit = type; hasPower = true; powerColor = type.powerColor;
+                    playerLevel += 15; if (playerLevel > maxLevel) playerLevel = maxLevel; maxHP += 10; playerHP = maxHP; 
+                    torsoMat.color.setHex(type.bodyColor); armMatL.color.setHex(type.faceColor); armMatR.color.setHex(type.faceColor); headMat.color.setHex(type.faceColor);
+                    while(tailsGroup.children.length > 0) { tailsGroup.remove(tailsGroup.children[0]); }
+                    if (type.name.includes("Galaxy")) {
+                        for(let t=0; t<9; t++) {
+                            const tailMat = new THREE.MeshLambertMaterial({color: 0xff00ff}); const tail = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3.5, 0.5), tailMat); 
+                            tail.position.set(0, 1.0, -0.5); tail.rotation.x = -Math.PI / 3; tail.rotation.z = (t - 4) * 0.3; tailsGroup.add(tail);
+                        }
+                    } else if (type.name.includes("Kitsune")) {
+                        for(let t=0; t<6; t++) {
+                            const tailMat = new THREE.MeshLambertMaterial({color: 0x0088ff}); const tail = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.5, 0.5), tailMat); 
+                            tail.position.set(0, 1.0, -0.5); tail.rotation.x = -Math.PI / 3; tail.rotation.z = (t - 2.5) * 0.4; tailsGroup.add(tail);
+                        }
+                    }
+                    scene.remove(f); fruits.splice(i, 1); if(!isDragonForm && !isVenomForm) playerVelocity.y += 1.0; updateUI();
+                }
+            }
+
+            const radius = 40; 
+            camera.position.x = playerGroup.position.x + radius * Math.cos(camAngleY) * Math.sin(camAngleX);
+            camera.position.y = playerGroup.position.y + radius * Math.sin(camAngleY) + 10;
+            camera.position.z = playerGroup.position.z + radius * Math.cos(camAngleY) * Math.cos(camAngleX);
+            camera.lookAt(playerGroup.position.x, playerGroup.position.y + 5, playerGroup.position.z);
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
